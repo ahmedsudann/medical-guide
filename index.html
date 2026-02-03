@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الموسوعة الطبية الكبرى</title>
+    <style>
+        :root { --main-blue: #1565C0; --light-bg: #f4f7f6; --success: #20c997; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--light-bg); margin: 0; padding: 0; }
+        
+        /* Sidebar - مطابق لصورتك */
+        .sidebar { position: fixed; top: 0; right: -320px; width: 300px; height: 100%; background: white; box-shadow: -5px 0 15px rgba(0,0,0,0.1); transition: 0.4s; z-index: 1050; padding-top: 40px; overflow-y: auto; }
+        .sidebar.active { right: 0; }
+        .sidebar h3 { padding: 20px; color: #444; border-bottom: 1px solid #eee; font-size: 1.1rem; }
+        .sidebar li { padding: 18px 25px; border-bottom: 1px solid #f9f9f9; cursor: pointer; font-size: 0.9rem; display: flex; justify-content: space-between; align-items: center; }
+        .sidebar li:hover { background: #f0f7ff; color: var(--main-blue); }
+
+        .menu-btn { position: absolute; top: 25px; right: 25px; font-size: 30px; color: white; cursor: pointer; z-index: 1100; }
+
+        /* Header - التنسيق المطلوب */
+        .header { background: var(--main-blue); padding: 50px 20px 120px 20px; color: white; text-align: center; border-bottom-left-radius: 60px; border-bottom-right-radius: 60px; position: relative; }
+        .search-wrapper { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 15px; }
+        .symptoms-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+        .disease-row { display: flex; justify-content: center; }
+
+        input { padding: 12px; border-radius: 8px; border: none; text-align: center; font-size: 0.85rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); outline: none; }
+        .sym-input { width: 140px; }
+        .dis-input { width: 400px; border: 2px solid var(--success); font-weight: bold; }
+
+        /* Results */
+        .container { padding: 40px 20px; max-width: 1000px; margin: -60px auto 0 auto; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); display: flex; align-items: center; margin-bottom: 15px; cursor: pointer; transition: 0.3s; }
+        .card:hover { transform: translateY(-5px); border-right: 6px solid var(--success); }
+        .card-icon { font-size: 35px; margin-left: 20px; }
+
+        /* Modal - تفصيلي جداً */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 2000; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal-content { background: white; padding: 30px; border-radius: 20px; max-width: 800px; width: 95%; max-height: 90vh; overflow-y: auto; text-align: right; }
+        .section-title { font-weight: bold; color: var(--main-blue); margin-top: 15px; border-right: 5px solid var(--success); padding-right: 10px; background: #f8f9fa; padding: 8px; }
+        .box { padding: 15px; border-radius: 10px; margin-top: 8px; font-size: 0.95rem; line-height: 1.8; white-space: pre-wrap; }
+        .med { background: #e6fffa; border: 1px solid #b2f5ea; }
+        .non-med { background: #fffaf0; border: 1px solid #feebc8; }
+        .close-btn { background: var(--main-blue); color: white; border: none; padding: 15px; border-radius: 12px; width: 100%; margin-top: 25px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="menu-btn" onclick="toggleSidebar()">☰</div>
+
+<div class="sidebar" id="sidebar">
+    <h3>📂 القوائم التخصصية</h3>
+    <ul id="sidebarList"></ul>
+</div>
+
+<div class="header">
+    <h1>المساعد الطبي الذكي</h1>
+    <p>أدخل الأعراض (4 خانات) أو ابحث باسم المرض مباشرة</p>
+    <div class="search-wrapper">
+        <div class="symptoms-row">
+            <input type="text" class="sym-input" placeholder="عرض 1" oninput="search()">
+            <input type="text" class="sym-input" placeholder="عرض 2" oninput="search()">
+            <input type="text" class="sym-input" placeholder="عرض 3" oninput="search()">
+            <input type="text" class="sym-input" placeholder="عرض 4" oninput="search()">
+        </div>
+        <div class="disease-row">
+            <input type="text" class="dis-input" id="disSearch" placeholder="🔍 ابحث هنا باسم المرض (مثلاً: ذبحة، سكري، DVT...)" oninput="search()">
+        </div>
+    </div>
+</div>
+
+<div class="container" id="results"></div>
+
+<div class="modal" id="modal">
+    <div class="modal-content">
+        <div style="text-align:center"><span id="mIcon" style="font-size:60px"></span><h2 id="mTitle"></h2></div>
+        <div class="section-title">الأعراض (Symptoms):</div>
+        <div id="mSyms" style="margin-top:10px"></div>
+        <div class="section-title">بروتوكول الإدارة والتشخيص (Management):</div>
+        <div class="box" id="mMgmt" style="background:#f0f4f8"></div>
+        <div class="section-title">العلاج الدوائي التفصيلي (Pharmacological):</div>
+        <div class="box med" id="mMeds"></div>
+        <div class="section-title">العلاج غير الدوائي ونمط الحياة (Non-Pharmacological):</div>
+        <div class="box non-med" id="mNonMeds"></div>
+        <button class="close-btn" onclick="closeModal()">إغلاق المرجع</button>
+    </div>
+</div>
+
+<script>
+    const database = [
+        // --- CARDIOLOGY (10) ---
+        { sys: "Cardiology", name: "Stable Angina (الذبحة المستقرة)", symptoms: ["Chest pain", "Exertion pain", "Shortness of breath"], icon: "❤️", 
+          mgmt: "التشخيص عبر ECG مجهودي، مسح ذري أو أشعة مقطعية. الهدف: تقليل استهلاك الأكسجين وتحسين التروية التاجية.",
+          meds: "1. Nitroglycerin (تحت اللسان وقت الأزمة).\n2. Beta-blockers (Bisoprolol) لخفض ضربات القلب.\n3. Aspirin 81mg (مانع تجلط).\n4. Statins (Atorvastatin) لتقليل الكوليسترول.",
+          nonMeds: "نظام DASH الغذائي، تقليل الملح، المشي المنتظم 30 دقيقة، تجنب التوتر، الإقلاع عن التدخين." },
+
+        { sys: "Cardiology", name: "Unstable Angina (الذبحة غير المستقرة)", symptoms: ["Rest pain", "Severe pain", "Sweating", "Nausea"], icon: "⚠️", 
+          mgmt: "حالة طارئة (ACS). دخول العناية المركزة (CCU) فوراً. مراقبة مستمرة للإنزيمات (Troponin) ورسم القلب.",
+          meds: "1. Dual Antiplatelets (Aspirin + Clopidogrel).\n2. Heparin (Clexane) بالحقن.\n3. Morphine للألم.\n4. Nitrates وريدياً.",
+          nonMeds: "القسطرة القلبية التشخيصية والعلاجية (PCI) في أسرع وقت، الراحة التامة، مراقبة العلامات الحيوية." },
+
+        { sys: "Cardiology", name: "Prinzmetal Angina (الذبحة المتغيرة)", symptoms: ["Midnight pain", "Rest pain", "ST elevation"], icon: "🌙", 
+          mgmt: "تحدث بسبب تشنج الشرايين وليس انسدادها. التشخيص عبر رسم القلب وقت الألم أو القسطرة الاستفزازية.",
+          meds: "1. Calcium Channel Blockers (Diltiazem/Amlodipine) كخيار أول.\n2. Nitrates طويلة المفعول.\n*يمنع تماماً استخدام Beta-blockers لأنها تزيد التشنج.",
+          nonMeds: "تجنب التعرض المفاجئ للبرد، الإقلاع عن التدخين (المحفز الأكبر)، تجنب الأدوية القابضة للأوعية." },
+
+        { sys: "Cardiology", name: "PAD (Peripheral Artery Disease)", symptoms: ["Leg pain walking", "Cold legs", "Weak pulse", "Claudication"], icon: "🦵", 
+          mgmt: "ضيق شرايين الأطراف. التشخيص عبر مؤشر الضغط (ABI) وأشعة الدوبلر. تقييم عوامل خطر تصلب الشرايين.",
+          meds: "1. Cilostazol (Pletal) لتحسين المسافة التي يقطعها المريض مشياً.\n2. Antiplatelets (Aspirin/Plavix).\n3. Statins بجرعات عالية.",
+          nonMeds: "برنامج مشي منظم (Walk-Rest-Walk)، العناية الفائقة بالقدم لمنع القرح، الإقلاع عن التدخين، علاج السكري." },
+
+        { sys: "Cardiology", name: "DVT (Deep Vein Thrombosis)", symptoms: ["Leg swelling", "Calf pain", "Redness", "Warmth"], icon: "🩸", 
+          mgmt: "جلطة وريدية عميقة. التشخيص عبر D-dimer وسونار الدوبلر. خطرها هو الجلطة الرئوية المميتة.",
+          meds: "1. Low Molecular Weight Heparin.\n2. Direct Oral Anticoagulants (Rivaroxaban/Xarelto).\n3. Warfarin (مع متابعة INR).",
+          nonMeds: "ارتداء الجوارب الضاغطة، رفع الساق، الحركة المبكرة بعد العمليات الجراحية كوقاية." },
+        
+        { sys: "Cardiology", name: "Heart Failure (فشل القلب)", symptoms: ["Edema", "Orthopnea", "Fatigue", "Shortness of breath"], icon: "💔", 
+          mgmt: "ضعف عضلة القلب. التشخيص عبر ECHO لقياس الـ EF وتحليل BNP.",
+          meds: "1. Diuretics (Lasix) للتخلص من السوائل.\n2. ACE Inhibitors (Ramipril).\n3. Beta-blockers.\n4. Entresto (في الحالات المتقدمة).",
+          nonMeds: "تحديد السوائل لـ 1.5 لتر، تقليل الملح جداً، قياس الوزن يومياً (أي زيادة مفاجئة تعني تجمع سوائل)." },
+
+        { sys: "Cardiology", name: "Atrial Fibrillation (الرجفان الأذيني)", symptoms: ["Palpitations", "Irregular pulse", "Dizziness"], icon: "💓", 
+          mgmt: "اضطراب كهرباء القلب. الهدف هو منع السكتة الدماغية (Stroke) والتحكم في سرعة الضربات.",
+          meds: "1. Anticoagulants (Eliquis/Xarelto).\n2. Beta-blockers (Bisoprolol).\n3. Digoxin.\n4. Amiodarone.",
+          nonMeds: "الصدمة الكهربائية (Cardioversion)، الكي بالقسطرة (Ablation)، تجنب الكافيين والتوتر." },
+
+        { sys: "Cardiology", name: "Hypertension (الضغط المرتفع)", symptoms: ["Headache", "Tinnitus", "Blurry vision"], icon: "📉", 
+          mgmt: "القاتل الصامت. القياس المتكرر للضغط. استبعاد الأسباب الثانوية (كلى، غدد).",
+          meds: "1. ACE Inhibitors (Lisinopril).\n2. CCBs (Amlodipine).\n3. Thiazide Diuretics.",
+          nonMeds: "حمية DASH، الرياضة، تقليل الوزن، تقليل الصوديوم وزيادة البوتاسيوم في الغذاء." },
+
+        { sys: "Cardiology", name: "Pericarditis (التهاب غشاء القلب)", symptoms: ["Sharp chest pain", "Lean forward relief"], icon: "🐚", 
+          mgmt: "التهاب الغشاء المحيط بالقلب. التشخيص عبر رسم القلب وسماع صوت الـ Rub بالسماعة.",
+          meds: "1. NSAIDs (Ibuprofen) بجرعات عالية.\n2. Colchicine لمدة 3 شهور للوقاية من الانتكاس.",
+          nonMeds: "الراحة التامة، تجنب الرياضة العنيفة، مراقبة تجمع السوائل (Cardiac Tamponade)." },
+
+        { sys: "Cardiology", name: "Myocarditis (التهاب عضلة القلب)", symptoms: ["Chest pain", "Fever", "Fatigue", "Arrhythmia"], icon: "🔥", 
+          mgmt: "غالباً بسبب عدوى فيروسية. التشخيص عبر رنين مغناطيسي على القلب (MRI) وإنزيمات القلب.",
+          meds: "1. علاج أعراض فشل القلب.\n2. أدوية مناعية في بعض الحالات.\n3. مضادات الفيروسات.",
+          nonMeds: "الراحة الصارمة لمدة 3-6 أشهر، المتابعة الدورية للوظائف القلبية." },
+
+        // --- RESPIRATORY (10) ---
+        { sys: "Respiratory", name: "Asthma (حساسية الصدر)", symptoms: ["Wheezing", "Coughing", "Chest tightness", "Dyspnea"], icon: "🌬️", 
+          mgmt: "التهاب مزمن في الشعب الهوائية. التشخيص عبر اختبار وظائف التنفس (Spirometry).",
+          meds: "1. Ventolin (موسع سريع).\n2. Inhaled Steroids (Pulmicort) علاج وقائي.\n3. Combination Inhalers (Symbicort).",
+          nonMeds: "تجنب المثيرات (غبار، روائح، حيوانات)، تمارين التنفس، متابعة الذروة التنفسية (Peak Flow)." },
+
+        { sys: "Respiratory", name: "COPD (انسداد رئوي مزمن)", symptoms: ["Chronic cough", "Phlegm", "Barrel chest", "Shortness of breath"], icon: "🫁", 
+          mgmt: "تلف في الرئة بسبب التدخين. لا يمكن عكس التلف ولكن يمكن السيطرة عليه.",
+          meds: "1. LAMA (Spiriva).\n2. LABA (Salmeterol).\n3. Mucolytics (مذيبات بلغم).",
+          nonMeds: "الإقلاع التام عن التدخين، العلاج بالأكسجين، التأهيل الرئوي والتمارين التنفسية." },
+
+        { sys: "Respiratory", name: "Pneumonia (التهاب رئوي)", symptoms: ["High fever", "Rusty sputum", "Chills", "Pleuritic pain"], icon: "🦠", 
+          mgmt: "عدوى بكتيرية أو فيروسية في الرئة. التشخيص عبر أشعة X وتحليل دم (CBC).",
+          meds: "1. Antibiotics (Amoxiclav/Azithromycin).\n2. Paracetamol للحرارة.\n3. Fluids.",
+          nonMeds: "الترطيب الجيد، الراحة، وضعية الجلوس لتسهيل التنفس." },
+
+        { sys: "Respiratory", name: "Pulmonary Embolism (جلطة رئوية)", symptoms: ["Sudden dyspnea", "Chest pain", "Hemoptysis (دم مع السعال)"], icon: "🏹", 
+          mgmt: "انسداد في شريان الرئة (غالباً قادمة من DVT). حالة طارئة تتطلب أشعة مقطعية بالصبغة (CTPA).",
+          meds: "1. IV Heparin.\n2. Thrombolytics (مذيبات الجلطة في الحالات الشديدة).\n3. Anticoagulants لـ 6 أشهر.",
+          nonMeds: "الراحة المطلقة، الأكسجين، فلتر الوريد الأجوف (IVC filter) في حالات معينة." },
+
+        { sys: "Respiratory", name: "Tuberculosis (الدرن)", symptoms: ["Night sweats", "Weight loss", "Chronic cough", "Hemoptysis"], icon: "🧪", 
+          mgmt: "عدوى بكتيرية معدية. التشخيص عبر فحص البلغم وأشعة الصدر.",
+          meds: "البروتوكول الرباعي: (Rifampicin, Isoniazid, Pyrazinamide, Ethambutol) لمدة 6 أشهر.",
+          nonMeds: "العزل في البداية، التهوية الجيدة، التغذية الغنية بالبروتين." },
+
+        { sys: "Respiratory", name: "Sleep Apnea (انقطاع النفس النومى)", symptoms: ["Snoring", "Daytime sleepiness", "Morning headache"], icon: "😴", 
+          mgmt: "انسداد المسالك الهوائية أثناء النوم. التشخيص عبر دراسة النوم (Polysomnography).",
+          meds: "نادراً ما يستخدم الدواء، التركيز على الأجهزة.",
+          nonMeds: "جهاز الـ CPAP، تقليل الوزن، تجنب النوم على الظهر." },
+
+        { sys: "Respiratory", name: "Pneumothorax (هواء على الرئة)", symptoms: ["Sudden sharp pain", "Reduced breath sounds", "Deviation of trachea"], icon: "🎈", 
+          mgmt: "انكماش الرئة نتيجة دخول هواء للغشاء البلوري. التشخيص عبر أشعة X.",
+          meds: "مسكنات للألم فقط.",
+          nonMeds: "تركيب أنبوبة صدرية (Chest Tube)، شفط الهواء بالإبرة في حالات الطوارئ." },
+
+        { sys: "Respiratory", name: "Bronchiectasis (توسع الشعب)", symptoms: ["Foul smelling sputum", "Clubbing", "Recurrent infections"], icon: "🎺", 
+          mgmt: "توسع دائم في الشعب الهوائية. التشخيص عبر أشعة مقطعية عالية الدقة (HRCT).",
+          meds: "1. Antibiotics دورية.\n2. Bronchodilators.",
+          nonMeds: "تصريف البلغم بالوضعية (Postural drainage)، شرب الكثير من السوائل." },
+
+        { sys: "Respiratory", name: "Lung Cancer (سرطان الرئة)", symptoms: ["Change in cough", "Weight loss", "Persistent pain"], icon: "♋", 
+          mgmt: "التشخيص عبر أشعة مقطعية وخزعة (Biopsy). تحديد النوع (SCLC vs NSCLC).",
+          meds: "1. Chemotherapy.\n2. Targeted therapy.\n3. Immunotherapy.",
+          nonMeds: "الجراحة (Lobectomy)، الإشعاع، الدعم النفسي." },
+
+        { sys: "Respiratory", name: "Interstitial Lung Disease (تليف الرئة)", symptoms: ["Dry cough", "Fine crackles", "Progessive dyspnea"], icon: "🕸️", 
+          mgmt: "تلف وتليف نسيج الرئة. التشخيص عبر HRCT وخزعة رئوية.",
+          meds: "1. Antifibrotics (Ofev/Esbriet).\n2. Steroids في بعض الأنواع المناعية.",
+          nonMeds: "أكسجين منزلي، زراعة الرئة في الحالات النهائية." },
+
+        // --- GASTRO (10) ---
+        { sys: "Gastro", name: "GERD (ارتجاع المريء)", symptoms: ["Heartburn", "Acid reflux", "Difficulty swallowing"], icon: "🔥", 
+          mgmt: "ارتجاع حمض المعدة للمريء. التشخيص سريري أو بمنظار معدة.",
+          meds: "1. Proton Pump Inhibitors (Nexium/Esez).\n2. Antacids (Gaviscon).",
+          nonMeds: "تجنب الأكل قبل النوم بـ 3 ساعات، رفع رأس السرير، تقليل الوزن، تجنب الدهون والحمضيات." },
+
+        { sys: "Gastro", name: "Peptic Ulcer (قرحة المعدة)", symptoms: ["Epigastric pain", "Bloating", "Melena (black stool)"], icon: "🕳️", 
+          mgmt: "تآكل في جدار المعدة أو الاثنى عشر. السبب غالباً H.Pylori أو مسكنات (NSAIDs).",
+          meds: "1. Triple Therapy (2 Antibiotics + PPI).\n2. Sucralfate كحماية.",
+          nonMeds: "التوقف عن المسكنات والتدخين، تجنب الأطعمة الحريفة." },
+
+        { sys: "Gastro", name: "IBS (القولون العصبي)", symptoms: ["Abdominal cramps", "Bloating", "Diarrhea/Constipation"], icon: "🎈", 
+          mgmt: "اضطراب وظيفي وليس عضوي. التشخيص باستبعاد الأمراض الأخرى (Rome IV criteria).",
+          meds: "1. Antispasmodics (Mebeverine).\n2. Probiotics.\n3. Antidepressants بجرعات صغيرة.",
+          nonMeds: "نظام Low FODMAP الغذائي، إدارة التوتر، ممارسة الرياضة." },
+
+        { sys: "Gastro", name: "Crohn's Disease", symptoms: ["Diarrhea", "Right lower pain", "Weight loss", "Fistulas"], icon: "🥨", 
+          mgmt: "التهاب مناعي يصيب أي جزء من الجهاز الهضمي. التشخيص بمنظار القولون وأشعة MRI.",
+          meds: "1. Biologics (Infliximab).\n2. Azathioprine.\n3. Steroids للأزمات.",
+          nonMeds: "نظام غذائي قليل الألياف وقت الالتهاب، جراحة لعلاج الناسور أو الانسداد." },
+
+        { sys: "Gastro", name: "Ulcerative Colitis (القولون التقرحي)", symptoms: ["Bloody diarrhea", "Urgency", "Tenesmus"], icon: "🩸", 
+          mgmt: "التهاب مناعي يصيب القولون فقط. خطر التحول لسرطان قولون مستقبلاً.",
+          meds: "1. Mesalamine (Pentasa).\n2. Steroids (Corticosteroids).\n3. Immunosuppressants.",
+          nonMeds: "الفحص الدوري للمنظار، جراحة استئصال القولون في الحالات المستعصية." },
+
+        { sys: "Gastro", name: "Liver Cirrhosis (تليف الكبد)", symptoms: ["Jaundice", "Ascites", "Spider nevi", "Confusion"], icon: "🍺", 
+          mgmt: "تلف كبدي نهائي. التشخيص عبر السونار، تحليل Fibroscan، وإنزيمات الكبد.",
+          meds: "1. Lactulose (لمنع الغيبوبة).\n2. Diuretics (للاستسقاء).\n3. Propranolol (لدوالي المريء).",
+          nonMeds: "زراعة الكبد، تقليل الملح، تقليل البروتين في حالة الغيبوبة الكبدية." },
+
+        { sys: "Gastro", name: "Gallstones (حصوات المرارة)", symptoms: ["Right upper pain", "Nausea after fat", "Shoulder pain"], icon: "🟢", 
+          mgmt: "حصوات في المرارة. التشخيص عبر السونار (Ultrasound).",
+          meds: "أدوية إذابة الحصوات نادراً ما تنجح.",
+          nonMeds: "عملية استئصال المرارة بالمنظار، تجنب الوجبات الدسمة والدهنية." },
+
+        { sys: "Gastro", name: "Hepatitis (التهاب الكبد)", symptoms: ["Nausea", "Dark urine", "Yellow eyes", "Fatigue"], icon: "🟡", 
+          mgmt: "التهاب فيروسي (A, B, C). التشخيص عبر تحاليل الفيروسات والإنزيمات.",
+          meds: "1. Direct Antivirals (Sovaldi) للفيروس C.\n2. Tenofovir للفيروس B.",
+          nonMeds: "الراحة، التغذية السليمة، تجنب الكحول والأدوية التي ترهق الكبد." },
+
+        { sys: "Gastro", name: "Pancreatitis (التهاب البنكرياس)", symptoms: ["Severe epigastric pain", "Back pain", "Vomiting"], icon: "🥃", 
+          mgmt: "حالة طارئة غالباً بسبب الكحول أو حصوات المرارة. التشخيص عبر تحليل Lipase/Amylase.",
+          meds: "1. IV Fluids مكثفة.\n2. Strong Analgesics (Pethidine).",
+          nonMeds: "الصيام التام (NPO)، التغذية الوريدية، علاج السبب (المرارة)." },
+
+        { sys: "Gastro", name: "Celiac Disease (حساسية القمح)", symptoms: ["Malabsorption", "Chronic diarrhea", "Anemia", "Steatorrhea"], icon: "🌾", 
+          mgmt: "مرض مناعي ضد الجلوتين. التشخيص عبر أجسام مضادة وخزعة من الأمعاء.",
+          meds: "فيتامينات ومكملات فقط.",
+          nonMeds: "نظام غذائي صارم خالٍ من الجلوتين مدي الحياة." },
+
+        // --- UROLOGY (10) ---
+        { sys: "Urology", name: "Kidney Stones (حصوات الكلى)", symptoms: ["Flank pain", "Hematuria", "Vomiting", "Agitation"], icon: "💎", 
+          mgmt: "ترسبات صلبة. التشخيص عبر CT KUB (بدون صبغة).",
+          meds: "1. Tamsulosin (لتوسيع الحالب).\n2. Diclofenac للألم.\n3. Antibiotics.",
+          nonMeds: "شرب 3 لتر ماء، تفتيت بالليزر أو الموجات (ESWL)، تقليل الأوكسالات في الأكل." },
+
+        { sys: "Urology", name: "UTI (التهاب المسالك البولية)", symptoms: ["Burning urination", "Frequency", "Suprapubic pain"], icon: "🚽", 
+          mgmt: "عدوى بكتيرية. التشخيص عبر تحليل ومزرعة بول.",
+          meds: "1. Nitrofurantoin.\n2. Ciprofloxacin.\n3. Uralyt لتقليل الحموضة.",
+          nonMeds: "شرب الكثير من الماء، التبول بعد الجماع، الاهتمام بالنظافة الشخصية." },
+
+        { sys: "Urology", name: "BPH (تضخم البروستاتا)", symptoms: ["Weak stream", "Nocturia", "Dribbling", "Hesitancy"], icon: "🚻", 
+          mgmt: "تضخم حميد مع تقدم السن. التشخيص عبر PSA وفحص السونار وفحص الشرج DRE.",
+          meds: "1. Alpha-blockers (Omnic).\n2. 5-alpha reductase inhibitors (Proscar).",
+          nonMeds: "جراحة TURP، تقليل السوائل ليلاً، تجنب الكافيين." },
+
+        { sys: "Urology", name: "CKD (الفشل الكلوي المزمن)", symptoms: ["Uremic breath", "High Creatinine", "Edema", "Anemia"], icon: "⏳", 
+          mgmt: "تدهور دائم. المتابعة عبر GFR. إدارة ضغط الدم والسكري بصرامة.",
+          meds: "1. EPO للأنيميا.\n2. Phosphate binders.\n3. Calcium/Vitamin D.",
+          nonMeds: "الغسيل الكلوي، زراعة الكلى، تقليل البروتين والبوتاسيوم والصوديوم." },
+
+        { sys: "Urology", name: "Pyelonephritis (التهاب الكلية)", symptoms: ["High fever", "Flank pain", "Chills", "Nausea"], icon: "🌡️", 
+          mgmt: "التهاب صاعد للكلية. حالة خطيرة تتطلب مضادات حيوية قوية.",
+          meds: "1. IV Antibiotics (Ceftriaxone).\n2. Fluids.\n3. Antipyretics.",
+          nonMeds: "الراحة، المتابعة اللصيقة للحرارة ووظائف الكلى." },
+
+        { sys: "Urology", name: "Erectile Dysfunction (ضعف الانتصاب)", symptoms: ["Libido loss", "Inability to maintain"], icon: "🍌", 
+          mgmt: "قد يكون نفسياً أو عضوياً (قلب، سكري).",
+          meds: "1. PDE5 inhibitors (Viagra/Cialis).\n2. Testosterone (إذا كان ناقصاً).",
+          nonMeds: "علاج السبب الأصلي (سكري، ضغط)، الإقلاع عن التدخين، ممارسة الرياضة." },
+
+        { sys: "Urology", name: "Nephrotic Syndrome", symptoms: ["Generalized edema", "Foamy urine", "High lipids"], icon: "🧼", 
+          mgmt: "فقدان بروتين ضخم في البول. التشخيص عبر فحص بروتين بول 24 ساعة وخزعة كلى.",
+          meds: "1. Steroids (Prednisolone).\n2. Diuretics.\n3. Statins.\n4. ACE Inhibitors.",
+          nonMeds: "تقليل الملح، تقليل الدهون، نظام غذائي متوسط البروتين." },
+
+        { sys: "Urology", name: "Varicocele (دوالي الخصية)", symptoms: ["Heavy feeling", "Visible veins", "Infertility"], icon: "🍇", 
+          mgmt: "تمدد أوردة الخصية. التشخيص عبر الدوبلر الملون.",
+          meds: "أدوية مسكنة فقط.",
+          nonMeds: "جراحة ربط الدوالي بالمنظار أو ميكروسكوبياً، ارتداء رافع خصية." },
+
+        { sys: "Urology", name: "Bladder Cancer", symptoms: ["Painless blood in urine", "Urgency"], icon: "♋", 
+          mgmt: "سرطان المثانة. التشخيص بالمنظار وأشعة مقطعية بالصبغة.",
+          meds: "1. BCG داخل المثانة.\n2. Chemotherapy.",
+          nonMeds: "استئصال الورم بالمنظار (TURBT)، استئصال المثانة في الحالات المتقدمة." },
+
+        { sys: "Urology", name: "Prostatitis (التهاب البروستاتا)", symptoms: ["Perineal pain", "Painful ejaculation", "Fever"], icon: "🫐", 
+          mgmt: "التهاب بكتيري أو مزمن. التشخيص عبر فحص إفرازات البروستاتا.",
+          meds: "1. Antibiotics لفترة طويلة (4-6 أسابيع).\n2. Alpha blockers.",
+          nonMeds: "مغاطس دافئة، تجنب الجلوس لفترات طويلة، تجنب التوابل." },
+
+        // --- ENDOCRINE / IMMUNE (10) ---
+        { sys: "Endocrine", name: "Diabetes Type 1", symptoms: ["Excessive thirst", "Rapid weight loss", "Frequent urination"], icon: "💉", 
+          mgmt: "نقص مطلق في الأنسولين. مراقبة الـ HBA1C كل 3 شهور وفحص قاع العين.",
+          meds: "1. Insulin (Basal-Bolus regimen).\n2. Glucagon للطوارئ.",
+          nonMeds: "حساب الكربوهيدرات، فحص القدم يومياً، ممارسة الرياضة مع مراقبة السكر." },
+
+        { sys: "Endocrine", name: "Diabetes Type 2", symptoms: ["Obesity", "Fatigue", "Slow healing", "Hunger"], icon: "🍬", 
+          mgmt: "مقاومة أنسولين. العلاج يبدأ بتغيير نمط الحياة ثم الأدوية.",
+          meds: "1. Metformin.\n2. Jardiance/Ozempic.\n3. Glimpiride.",
+          nonMeds: "فقدان الوزن، الصيام المتقطع، تقليل السكريات والنشويات، المشي." },
+
+        { sys: "Endocrine", name: "Hypothyroidism (خمول الغدة)", symptoms: ["Weight gain", "Cold intolerance", "Depression", "Dry skin"], icon: "🦋", 
+          mgmt: "التشخيص بارتفاع TSH ونقص T4.",
+          meds: "1. Levothyroxine (Eltroxin) مدي الحياة.",
+          nonMeds: "المتابعة كل 6 شهور، أخذ الدواء على الريق تماماً قبل الأكل بـ ساعة." },
+
+        { sys: "Endocrine", name: "Hyperthyroidism (نشاط الغدة)", symptoms: ["Weight loss", "Heat intolerance", "Tachycardia", "Bulging eyes"], icon: "🔥", 
+          mgmt: "التشخيص بنقص TSH وارتفاع T4.",
+          meds: "1. Carbimazole.\n2. Propranolol للضربات.\n3. Radioactive Iodine.",
+          nonMeds: "الجراحة في بعض الحالات، تجنب اليود بكثرة في الأكل، الراحة." },
+
+        { sys: "Endocrine", name: "Cushing Syndrome", symptoms: ["Moon face", "Buffalo hump", "Purple striae"], icon: "🌕", 
+          mgmt: "زيادة الكورتيزول. التشخيص عبر تحليل بول 24 ساعة وأشعة مقطعية للكظرية.",
+          meds: "1. Ketoconazole.",
+          nonMeds: "استئصال الورم جراحياً، التوقف التدريجي عن الكورتيزون الخارجي." },
+
+        { sys: "Endocrine", name: "Addison Disease", symptoms: ["Skin bronze color", "Low BP", "Salt craving"], icon: "🌚", 
+          mgmt: "فشل كظري. حالة طارئة في حالة الهبوط الحاد.",
+          meds: "1. Hydrocortisone.\n2. Fludrocortisone.",
+          nonMeds: "زيادة الملح في الأكل، حمل بطاقة تعريفية بالمرض للطوارئ." },
+
+        { sys: "Endocrine", name: "Hashimoto's Thyroiditis", symptoms: ["Goiter", "Hypothyroid symptoms", "Neck pressure"], icon: "🛡️", 
+          mgmt: "مرض مناعي يهاجم الغدة. التشخيص عبر تحليل Anti-TPO.",
+          meds: "علاج الخمول بالثيروكسين.",
+          nonMeds: "نظام غذائي مضاد للالتهاب، المتابعة الدورية." },
+
+        { sys: "Endocrine", name: "Systemic Lupus (الذئبة الحمراء)", symptoms: ["Butterfly rash", "Joint pain", "Sensitivity to sun"], icon: "🐺", 
+          mgmt: "مرض مناعي شامل. التشخيص عبر تحليل ANA و Anti-dsDNA.",
+          meds: "1. Hydroxychloroquine (Plaquenil).\n2. Steroids.\n3. Immunosuppressants.",
+          nonMeds: "استخدام واقي شمس قوي، تجنب الإجهاد، المتابعة الدورية للكلى." },
+
+        { sys: "Endocrine", name: "Rheumatoid Arthritis", symptoms: ["Morning stiffness", "Symmetrical joint pain", "Deformity"], icon: "🤝", 
+          mgmt: "التهاب مفاصل مناعي. التشخيص عبر RF و Anti-CCP وأشعة X.",
+          meds: "1. Methotrexate.\n2. Biologics (Humira).\n3. NSAIDs.",
+          nonMeds: "العلاج الطبيعي، التمارين الخفيفة، حماية المفاصل من الإجهاد." },
+
+        { sys: "Endocrine", name: "Vitamin D Deficiency", symptoms: ["Bone pain", "Muscle weakness", "Depressed mood"], icon: "☀️", 
+          mgmt: "التشخيص بتحليل 25-OH Vitamin D.",
+          meds: "1. Vitamin D3 (Cholecalciferol) جرعات عالية أسبوعياً.",
+          nonMeds: "التعرض للشمس 15 دقيقة، تناول الأسماك الدهنية والبيض." },
+
+        // --- NEUROLOGY (10) ---
+        { sys: "Neurology", name: "Ischemic Stroke (الجلطة الدماغية)", symptoms: ["Face droop", "Arm weakness", "Speech difficulty"], icon: "🧠", 
+          mgmt: "انسداد شريان مخي. الوقت = حياة. التشخيص بأشعة مقطعية فورية.",
+          meds: "1. Alteplase (خلال 4.5 ساعة).\n2. Aspirin.\n3. Statins.",
+          nonMeds: "العلاج الطبيعي والتخاطب، التحكم في الضغط والسكري." },
+
+        { sys: "Neurology", name: "Migraine (الصداع النصفي)", symptoms: ["Unilateral pain", "Light sensitivity", "Nausea", "Aura"], icon: "💥", 
+          mgmt: "اضطراب وعائي. الألم يستمر ساعات لأيام.",
+          meds: "1. Triptans (Imigran).\n2. Prophylaxis (Topiramate/Propranolol).",
+          nonMeds: "غرفة مظلمة هادئة، تجنب المحفزات (شوكولاتة، قلة نوم)، وضع كمادات باردة." },
+
+        { sys: "Neurology", name: "Epilepsy (الصرع)", symptoms: ["Seizures", "Muscle jerks", "Loss of consciousness"], icon: "⚡", 
+          mgmt: "نشاط كهربائي زائد. التشخيص عبر رسم مخ EEG ورنين MRI.",
+          meds: "1. Levetiracetam (Keppra).\n2. Sodium Valproate.\n3. Carbamazepine.",
+          nonMeds: "نظام نوم منتظم، تجنب الضوء الوامض، لا تقم بالسباحة وحيداً." },
+
+        { sys: "Neurology", name: "Multiple Sclerosis (MS)", symptoms: ["Vision loss", "Numbness", "Balance loss", "Fatigue"], icon: "🕸️", 
+          mgmt: "تآكل غشاء الأعصاب مناعياً. التشخيص بالرنين المغناطيسي.",
+          meds: "1. Steroids للأزمات.\n2. Disease Modifying Drugs (Gilenya/Ocrevus).",
+          nonMeds: "تجنب الحرارة الزائدة، العلاج الطبيعي، الدعم النفسي." },
+
+        { sys: "Neurology", name: "Parkinson's Disease", symptoms: ["Resting tremors", "Rigidity", "Slow movement", "Stooped posture"], icon: "👴", 
+          mgmt: "نقص الدوبامين. التشخيص سريري غالباً.",
+          meds: "1. Levodopa/Carbidopa (Sinemet).\n2. Dopamine agonists.",
+          nonMeds: "تمارين التوازن، العلاج الوظيفي، جراحة التحفيز العميق (DBS)." },
+
+        { sys: "Neurology", name: "Alzheimer's Disease", symptoms: ["Memory loss", "Confusion", "Lost in familiar places"], icon: "👵", 
+          mgmt: "ضمور خلايا المخ. التشخيص بالرنين واختبارات الذاكرة.",
+          meds: "1. Donepezil (Aricept).\n2. Memantine.",
+          nonMeds: "التحفيز الذهني، روتين يومي ثابت، بيئة آمنة للمريض." },
+
+        { sys: "Neurology", name: "Meningitis (التهاب سحائي)", symptoms: ["Neck stiffness", "High fever", "Photophobia"], icon: "🤒", 
+          mgmt: "حالة طارئة جداً. التشخيص عبر البذل النخاعي (Lumbar Puncture).",
+          meds: "1. IV Antibiotics (Ceftriaxone).\n2. IV Steroids.\n3. Antivirals.",
+          nonMeds: "العزل، السوائل الوريدية، المراقبة في العناية." },
+
+        { sys: "Neurology", name: "Bell's Palsy (العصب السابع)", symptoms: ["Sudden face paralysis", "Inability to close eye"], icon: "🎭", 
+          mgmt: "التهاب العصب الوجهي. غالباً فيروسي.",
+          meds: "1. Prednisolone (خلال أول 72 ساعة).\n2. Antivirals.",
+          nonMeds: "تمارين الوجه، تغطية العين لحمايتها أثناء النوم، قطرات مرطبة." },
+
+        { sys: "Neurology", name: "Myasthenia Gravis", symptoms: ["Drooping eyelids", "Double vision", "Muscle weakness"], icon: "💪", 
+          mgmt: "مرض مناعي في نقطة اتصال العصب بالعضل. التشخيص بتحليل الأجسام المضادة.",
+          meds: "1. Pyridostigmine (Mestinon).\n2. Immunosuppressants.",
+          nonMeds: "استئصال الغدة التيموسية، تجنب الإجهاد البدني الشديد." },
+
+        { sys: "Neurology", name: "Neuropathy (التهاب الأعصاب)", symptoms: ["Burning feet", "Numbness", "Tingling"], icon: "👣", 
+          mgmt: "غالباً بسبب السكري. التشخيص برسم الأعصاب (EMG).",
+          meds: "1. Pregabalin (Lyrica).\n2. Gabapentin.\n3. Amitriptyline.",
+          nonMeds: "ضبط السكر بدقة، العناية بالقدم، فيتامين B12." }
+    ];
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); }
+
+    function search() {
+        const syms = Array.from(document.querySelectorAll('.sym-input')).map(i => i.value.trim().toLowerCase()).filter(v => v !== "");
+        const disTerm = document.getElementById('disSearch').value.trim().toLowerCase();
+        
+        const filtered = database.filter(d => {
+            const matchSyms = syms.length === 0 || syms.some(t => d.symptoms.some(s => s.toLowerCase().includes(t)));
+            const matchName = disTerm === "" || d.name.toLowerCase().includes(disTerm);
+            return matchSyms && matchName;
+        });
+        render(filtered);
+    }
+
+    function render(list) {
+        const container = document.getElementById('results');
+        container.innerHTML = list.length ? "" : '<p style="text-align:center; color:#888; margin-top:50px;">ابحث باسم المرض أو الأعراض...</p>';
+        list.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `<div class="card-icon">${item.icon}</div><div><h3 style="margin:0">${item.name}</h3><small>${item.sys}</small></div>`;
+            card.onclick = () => openModal(item);
+            container.appendChild(card);
+        });
+    }
+
+    function openModal(item) {
+        document.getElementById('mTitle').innerText = item.name;
+        document.getElementById('mIcon').innerText = item.icon;
+        document.getElementById('mMgmt').innerText = item.mgmt;
+        document.getElementById('mMeds').innerText = item.meds;
+        document.getElementById('mNonMeds').innerText = item.nonMeds;
+        const symDiv = document.getElementById('mSyms');
+        symDiv.innerHTML = "";
+        item.symptoms.forEach(s => symDiv.innerHTML += `<span style="background:#eee; padding:5px 12px; border-radius:15px; margin:2px; display:inline-block; font-size:12px; font-weight:bold;">${s}</span>`);
+        document.getElementById('modal').style.display = 'flex';
+    }
+
+    function closeModal() { document.getElementById('modal').style.display = 'none'; }
+    function filter(s) { render(database.filter(d => d.sys === s)); toggleSidebar(); }
+    function showAll() { render(database); toggleSidebar(); }
+
+    // إنشاء القائمة الجانبية ديناميكياً
+    const systems = ["Cardiology", "Respiratory", "Gastro", "Urology", "Endocrine", "Neurology"];
+    const sidebar = document.getElementById('sidebarList');
+    systems.forEach(s => {
+        const li = document.createElement('li');
+        li.innerHTML = `${s} <span>•</span>`;
+        li.onclick = () => filter(s);
+        sidebar.appendChild(li);
+    });
+    const allLi = document.createElement('li');
+    allLi.innerHTML = `عرض الكل ✨ <span>•</span>`;
+    allLi.onclick = showAll;
+    sidebar.appendChild(allLi);
+
+    window.onclick = (e) => { if(e.target == document.getElementById('modal')) closeModal(); }
+</script>
+</body>
+</html>
